@@ -1,0 +1,116 @@
+{
+  "name": "kleeoh-server",
+  "version": "1.0.0",
+  "description": "Kleeoh Enterprise Medical Platform - Backend API",
+  "main": "src/app.js",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "nodemon src/app.js",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix",
+    "migrate": "npx sequelize-cli db:migrate",
+    "migrate:undo": "npx sequelize-cli db:migrate:undo",
+    "seed": "npx sequelize-cli db:seed:all",
+    "db:reset": "npm run migrate:undo && npm run migrate && npm run seed"
+  },
+  "dependencies": {
+    "axios": "^1.5.0",
+    "bcrypt": "^6.0.0",
+    "bcryptjs": "^2.4.3",
+    "bull": "^4.11.3",
+    "compression": "^1.8.1",
+    "cors": "^2.8.5",
+    "crypto": "^1.0.1",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^6.11.2",
+    "express-useragent": "^1.0.15",
+    "express-validator": "^7.0.1",
+    "geoip-lite": "^1.4.10",
+    "googleapis": "^160.0.0",
+    "helmet": "^7.0.0",
+    "ioredis": "^5.3.2",
+    "joi": "^17.10.2",
+    "jsonwebtoken": "^9.0.2",
+    "moment": "^2.29.4",
+    "morgan": "^1.10.0",
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.10.1",
+    "openai": "^4.12.4",
+    "otplib": "^12.0.1",
+    "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0",
+    "passport-local": "^1.0.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.16.3",
+    "qrcode": "^1.5.4",
+    "razorpay": "^2.9.2",
+    "redis": "^4.6.8",
+    "sequelize": "^6.37.7",
+    "sharp": "^0.32.5",
+    "socket.io": "^4.7.2",
+    "speakeasy": "^2.0.0",
+    "stripe": "^13.5.0",
+    "tesseract.js": "^5.0.2",
+    "twilio": "^4.23.0",
+    "uuid": "^9.0.1",
+    "winston": "^3.10.0"
+  },
+  "devDependencies": {
+    "@babel/preset-env": "^7.22.20",
+    "babel-jest": "^29.7.0",
+    "eslint": "^8.50.0",
+    "jest": "^29.7.0",
+    "nodemon": "^3.0.1",
+    "sequelize-cli": "^6.6.1",
+    "supertest": "^6.3.3"
+  },
+  "keywords": [
+    "healthcare",
+    "medical",
+    "dental",
+    "pharmacy",
+    "hms",
+    "emr",
+    "ehr",
+    "saas",
+    "multi-tenant"
+  ],
+  "author": "Kleeoh Development Team",
+  "license": "PROPRIETARY",
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {
+      "^.+\\.js$": "babel-jest"
+    },
+    "globals": {
+      "NODE_ENV": "test"
+    },
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/tests/**",
+      "!src/scripts/**"
+    ],
+    "coverageReporters": [
+      "text",
+      "lcov",
+      "html"
+    ],
+    "testMatch": [
+      "**/__tests__/**/*.js",
+      "**/?(*.)+(spec|test).js"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/src/tests/setup.js"
+    ],
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    }
+  }
+}

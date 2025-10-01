@@ -1,0 +1,783 @@
+import React, { useState } from 'react';
+import {
+  Box,
+  Paper,
+  Typography,
+  Button,
+  TextField,
+  Grid,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Chip,
+  MenuItem,
+  IconButton,
+  Tabs,
+  Tab,
+  Divider,
+  Card,
+  CardContent,
+  Alert
+} from '@mui/material';
+import {
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Send as SendIcon,
+  Visibility as ViewIcon,
+  CheckCircle as CompleteIcon
+} from '@mui/icons-material';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'react-hot-toast';
+
+const API_URL = 'http://localhost:4001/api';
+
+const RadiologyRequestsPage = () => {
+  const queryClient = useQueryClient();
+  const [openDialog, setOpenDialog] = useState(false);
+  const [viewDialog, setViewDialog] = useState(false);
+  const [selectedRequest, setSelectedRequest] = useState(null);
+  const [activeTab, setActiveTab] = useState(0);
+  const [filterStatus, setFilterStatus] = useState('');
+
+  const [formData, setFormData] = useState({
+    patient_id: '',
+    request_type: 'Regular',
+    request_for: 'OPD',
+    priority: 'Normal',
+    clinical_diagnosis: '',
+    clinical_indication: '',
+    contrast_required: false,
+    sedation_required: false,
+    fasting_required: false
+  });
+
+  const [studies, setItems] = useState([
+    {
+      study_name: '',
+      modality: 'X-Ray',
+      body_part: '',
+      views_required: '',
+      study_type: '',
+      contrast_used: false
+    }
+  ]);
+
+  // Fetch requests
+  const { data: requestsData = [], isLoading } = useQuery({
+    queryKey: ['radiology-requests', filterStatus],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (filterStatus) params.append('status', filterStatus);
+      const response = await fetch(`${API_URL}/radiology-requests?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch requests');
+      const data = await response.json();
+      // Ensure we always return an array
+      return Array.isArray(data) ? data : (data.data && Array.isArray(data.data) ? data.data : []);
+    }
+  });
+
+  // Ensure requests is always an array
+  const requests = Array.isArray(requestsData) ? requestsData : [];
+
+  // Fetch patients for dropdown
+  const { data: patientsData = [] } = useQuery({
+    queryKey: ['patients'],
+    queryFn: async () => {
+      const response = await fetch(`${API_URL}/patients`);
+      if (!response.ok) throw new Error('Failed to fetch patients');
+      const data = await response.json();
+      // Ensure we always return an array
+      return Array.isArray(data) ? data : (data.data && Array.isArray(data.data) ? data.data : []);
+    }
+  });
+
+  // Ensure patients is always an array
+  const patients = Array.isArray(patientsData) ? patientsData : [];
+
+  // Create request mutation
+  const createMutation = useMutation({
+    mutationFn: async (data) => {
+      const response = await fetch(`${API_URL}/radiology-requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (!response.ok) throw new Error('Failed to create request');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(['radiology-requests']);
+      toast.success('Radiology request created successfully');
+      handleCloseDialog();
+    },
+    onError: (error) => {
+      toast.error('Failed to create request: ' + error.message);
+    }
+  });
+
+  // Complete request mutation
+  const completeMutation = useMutation({
+    mutationFn: async ({ id, notes }) => {
+      const response = await fetch(`${API_URL}/radiology-requests/${id}/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completion_notes: notes })
+      });
+      if (!response.ok) throw new Error('Failed to complete request');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(['radiology-requests']);
+      toast.success('Request marked as completed');
+    }
+  });
+
+  const handleOpenDialog = () => {
+    setOpenDialog(true);
+  };
+
+  const handleCloseDialog = () => {
+    setOpenDialog(false);
+    setFormData({
+      patient_id: '',
+      request_type: 'Regular',
+      request_for: 'OPD',
+      priority: 'Normal',
+      clinical_diagnosis: '',
+      clinical_indication: '',
+      contrast_required: false,
+      sedation_required: false,
+      fasting_required: false
+    });
+    setItems([
+      {
+        study_name: '',
+        modality: 'X-Ray',
+        body_part: '',
+        views_required: '',
+        study_type: '',
+        contrast_used: false
+      }
+    ]);
+    setActiveTab(0);
+  };
+
+  const handleViewRequest = async (id) => {
+    try {
+      const response = await fetch(`${API_URL}/radiology-requests/${id}`);
+      if (!response.ok) throw new Error('Failed to fetch request');
+      const data = await response.json();
+      setSelectedRequest(data);
+      setViewDialog(true);
+    } catch (error) {
+      toast.error('Failed to load request details');
+    }
+  };
+
+  const handleAddItem = () => {
+    setItems([...studies, {
+      study_name: '',
+      modality: 'X-Ray',
+      body_part: '',
+      views_required: '',
+      study_type: '',
+      contrast_used: false
+    }]);
+  };
+
+  const handleRemoveItem = (index) => {
+    setItems(studies.filter((_, i) => i !== index));
+  };
+
+  const handleItemChange = (index, field, value) => {
+    const newItems = [...studies];
+    newItems[index][field] = value;
+    setItems(newItems);
+  };
+
+  const handleSubmit = () => {
+    // Validate required fields
+    if (!formData.patient_id) {
+      toast.error('Please select a patient');
+      return;
+    }
+
+    const validItems = studies.filter(item =>
+      item.study_name && item.modality && item.body_part
+    );
+
+    if (validItems.length === 0) {
+      toast.error('Please add at least one valid imaging study');
+      return;
+    }
+
+    const submitData = {
+      ...formData,
+      patient_id: parseInt(formData.patient_id),
+      requested_by_doctor_id: 1, // Replace with actual logged-in doctor ID
+      created_by: 1, // Replace with actual user ID
+      studies: validItems
+    };
+
+    createMutation.mutate(submitData);
+  };
+
+  const getStatusColor = (status) => {
+    const colors = {
+      'Pending': 'warning',
+      'Acknowledged': 'info',
+      'Partial': 'secondary',
+      'Completed': 'success',
+      'Cancelled': 'error',
+      'Rejected': 'error'
+    };
+    return colors[status] || 'default';
+  };
+
+  const getPriorityColor = (priority) => {
+    const colors = {
+      'Low': 'default',
+      'Normal': 'info',
+      'High': 'warning',
+      'Critical': 'error'
+    };
+    return colors[priority] || 'default';
+  };
+
+  return (
+    <Box sx={{ p: 3 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+        <Typography variant="h4" fontWeight="bold">
+          Radiology/Imaging Requests
+        </Typography>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={handleOpenDialog}
+        >
+          New Request
+        </Button>
+      </Box>
+
+      {/* Filters */}
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <Grid container spacing={2}>
+          <Grid item xs={12} md={3}>
+            <TextField
+              select
+              fullWidth
+              label="Filter by Status"
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              size="small"
+            >
+              <MenuItem value="">All Statuses</MenuItem>
+              <MenuItem value="Pending">Pending</MenuItem>
+              <MenuItem value="Acknowledged">Acknowledged</MenuItem>
+              <MenuItem value="Partial">Partial</MenuItem>
+              <MenuItem value="Completed">Completed</MenuItem>
+              <MenuItem value="Cancelled">Cancelled</MenuItem>
+            </TextField>
+          </Grid>
+        </Grid>
+      </Paper>
+
+      {/* Requests Table */}
+      <TableContainer component={Paper}>
+        <Table>
+          <TableHead>
+            <TableRow sx={{ backgroundColor: '#f5f5f5' }}>
+              <TableCell><strong>Request #</strong></TableCell>
+              <TableCell><strong>Patient</strong></TableCell>
+              <TableCell><strong>UHID</strong></TableCell>
+              <TableCell><strong>Type</strong></TableCell>
+              <TableCell><strong>Priority</strong></TableCell>
+              <TableCell><strong>For</strong></TableCell>
+              <TableCell><strong>Studies</strong></TableCell>
+              <TableCell><strong>Status</strong></TableCell>
+              <TableCell><strong>Date</strong></TableCell>
+              <TableCell><strong>Actions</strong></TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {isLoading ? (
+              <TableRow>
+                <TableCell colSpan={10} align="center">Loading...</TableCell>
+              </TableRow>
+            ) : !Array.isArray(requests) || requests.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={10} align="center">No requests found</TableCell>
+              </TableRow>
+            ) : (
+              requests.map((req) => (
+                <TableRow key={req.id} hover>
+                  <TableCell>{req.request_number}</TableCell>
+                  <TableCell>{req.patient_name}</TableCell>
+                  <TableCell>{req.uhid}</TableCell>
+                  <TableCell>{req.request_type}</TableCell>
+                  <TableCell>
+                    <Chip
+                      label={req.priority}
+                      color={getPriorityColor(req.priority)}
+                      size="small"
+                    />
+                  </TableCell>
+                  <TableCell>{req.request_for}</TableCell>
+                  <TableCell>{req.study_count || 0}</TableCell>
+                  <TableCell>
+                    <Chip
+                      label={req.request_status}
+                      color={getStatusColor(req.request_status)}
+                      size="small"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    {new Date(req.request_date).toLocaleDateString()}
+                  </TableCell>
+                  <TableCell>
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      onClick={() => handleViewRequest(req.id)}
+                    >
+                      <ViewIcon />
+                    </IconButton>
+                    {req.request_status === 'Pending' && (
+                      <IconButton
+                        size="small"
+                        color="success"
+                        onClick={() => completeMutation.mutate({ id: req.id, notes: 'Completed' })}
+                      >
+                        <CompleteIcon />
+                      </IconButton>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {/* Create Request Dialog */}
+      <Dialog
+        open={openDialog}
+        onClose={handleCloseDialog}
+        maxWidth="lg"
+        fullWidth
+      >
+        <DialogTitle>
+          New Radiology Request
+        </DialogTitle>
+        <DialogContent>
+          <Tabs value={activeTab} onChange={(e, v) => setActiveTab(v)} sx={{ mb: 3, mt: 1 }}>
+            <Tab label="Basic Information" />
+            <Tab label="Imaging Studies" />
+            <Tab label="Clinical Details" />
+          </Tabs>
+
+          {activeTab === 0 && (
+            <Grid container spacing={2}>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Patient *"
+                  value={formData.patient_id}
+                  onChange={(e) => setFormData({ ...formData, patient_id: e.target.value })}
+                  required
+                >
+                  <MenuItem value="">Select Patient</MenuItem>
+                  {Array.isArray(patients) && patients.map((patient) => (
+                    <MenuItem key={patient.id} value={patient.id}>
+                      {patient.first_name} {patient.last_name} ({patient.uhid})
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Request Type"
+                  value={formData.request_type}
+                  onChange={(e) => setFormData({ ...formData, request_type: e.target.value })}
+                >
+                  <MenuItem value="Stat">Stat (Immediate)</MenuItem>
+                  <MenuItem value="Urgent">Urgent</MenuItem>
+                  <MenuItem value="Regular">Regular</MenuItem>
+                  <MenuItem value="PRN">PRN (As Needed)</MenuItem>
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Request For"
+                  value={formData.request_for}
+                  onChange={(e) => setFormData({ ...formData, request_for: e.target.value })}
+                >
+                  <MenuItem value="IPD">IPD</MenuItem>
+                  <MenuItem value="OPD">OPD</MenuItem>
+                  <MenuItem value="Emergency">Emergency</MenuItem>
+                  <MenuItem value="ICU">ICU</MenuItem>
+                  <MenuItem value="OT">OT</MenuItem>
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Priority Level"
+                  value={formData.priority_level}
+                  onChange={(e) => setFormData({ ...formData, priority_level: e.target.value })}
+                >
+                  <MenuItem value="Low">Low</MenuItem>
+                  <MenuItem value="Normal">Normal</MenuItem>
+                  <MenuItem value="High">High</MenuItem>
+                  <MenuItem value="Critical">Critical</MenuItem>
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField
+                  fullWidth
+                  label="Department"
+                  value={formData.department}
+                  onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField
+                  fullWidth
+                  label="Ward"
+                  value={formData.ward}
+                  onChange={(e) => setFormData({ ...formData, ward: e.target.value })}
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField
+                  fullWidth
+                  label="Bed Number"
+                  value={formData.bed_number}
+                  onChange={(e) => setFormData({ ...formData, bed_number: e.target.value })}
+                />
+              </Grid>
+            </Grid>
+          )}
+
+          {activeTab === 1 && (
+            <Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                <Typography variant="h6">Imaging Studies</Typography>
+                <Button
+                  variant="outlined"
+                  startIcon={<AddIcon />}
+                  onClick={handleAddItem}
+                  size="small"
+                >
+                  Add Study
+                </Button>
+              </Box>
+
+              {studies.map((item, index) => (
+                <Card key={index} sx={{ mb: 2, p: 2, backgroundColor: '#fafafa' }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                    <Typography variant="subtitle2" fontWeight="bold">
+                      Study {index + 1}
+                    </Typography>
+                    {studies.length > 1 && (
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => handleRemoveItem(index)}
+                      >
+                        <DeleteIcon />
+                      </IconButton>
+                    )}
+                  </Box>
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        fullWidth
+                        label="Study Name *"
+                        value={item.study_name}
+                        onChange={(e) => handleItemChange(index, 'study_name', e.target.value)}
+                        size="small"
+                        placeholder="e.g., Chest X-Ray, Brain MRI"
+                        required
+                      />
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Modality *"
+                        value={item.modality}
+                        onChange={(e) => handleItemChange(index, 'modality', e.target.value)}
+                        size="small"
+                        required
+                      >
+                        <MenuItem value="X-Ray">X-Ray</MenuItem>
+                        <MenuItem value="CT">CT Scan</MenuItem>
+                        <MenuItem value="MRI">MRI</MenuItem>
+                        <MenuItem value="Ultrasound">Ultrasound</MenuItem>
+                        <MenuItem value="Mammography">Mammography</MenuItem>
+                        <MenuItem value="Fluoroscopy">Fluoroscopy</MenuItem>
+                        <MenuItem value="PET">PET Scan</MenuItem>
+                        <MenuItem value="Nuclear Medicine">Nuclear Medicine</MenuItem>
+                      </TextField>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        fullWidth
+                        label="Body Part *"
+                        value={item.body_part}
+                        onChange={(e) => handleItemChange(index, 'body_part', e.target.value)}
+                        size="small"
+                        placeholder="e.g., Chest, Abdomen, Brain"
+                        required
+                      />
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        fullWidth
+                        label="Views Required"
+                        value={item.views_required}
+                        onChange={(e) => handleItemChange(index, 'views_required', e.target.value)}
+                        size="small"
+                        placeholder="e.g., AP, Lateral, PA"
+                      />
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        fullWidth
+                        label="Study Type"
+                        value={item.study_type}
+                        onChange={(e) => handleItemChange(index, 'study_type', e.target.value)}
+                        size="small"
+                        placeholder="e.g., With contrast, Without contrast"
+                      />
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Contrast Used"
+                        value={item.contrast_used}
+                        onChange={(e) => handleItemChange(index, 'contrast_used', e.target.value === 'true')}
+                        size="small"
+                      >
+                        <MenuItem value={false}>No</MenuItem>
+                        <MenuItem value={true}>Yes</MenuItem>
+                      </TextField>
+                    </Grid>
+                  </Grid>
+                </Card>
+              ))}
+            </Box>
+          )}
+
+          {activeTab === 2 && (
+            <Grid container spacing={2}>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  label="Clinical Diagnosis"
+                  value={formData.clinical_diagnosis}
+                  onChange={(e) => setFormData({ ...formData, clinical_diagnosis: e.target.value })}
+                  multiline
+                  rows={3}
+                  placeholder="Primary diagnosis or suspected condition"
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  label="Clinical Indication"
+                  value={formData.clinical_indication}
+                  onChange={(e) => setFormData({ ...formData, clinical_indication: e.target.value })}
+                  multiline
+                  rows={3}
+                  placeholder="Reason for imaging study"
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Contrast Required"
+                  value={formData.contrast_required}
+                  onChange={(e) => setFormData({ ...formData, contrast_required: e.target.value === 'true' })}
+                >
+                  <MenuItem value={false}>No</MenuItem>
+                  <MenuItem value={true}>Yes</MenuItem>
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Sedation Required"
+                  value={formData.sedation_required}
+                  onChange={(e) => setFormData({ ...formData, sedation_required: e.target.value === 'true' })}
+                >
+                  <MenuItem value={false}>No</MenuItem>
+                  <MenuItem value={true}>Yes</MenuItem>
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Fasting Required"
+                  value={formData.fasting_required}
+                  onChange={(e) => setFormData({ ...formData, fasting_required: e.target.value === 'true' })}
+                >
+                  <MenuItem value={false}>No</MenuItem>
+                  <MenuItem value={true}>Yes</MenuItem>
+                </TextField>
+              </Grid>
+            </Grid>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={handleCloseDialog}>Cancel</Button>
+          <Button
+            variant="contained"
+            startIcon={<SendIcon />}
+            onClick={handleSubmit}
+            disabled={createMutation.isLoading}
+          >
+            {createMutation.isLoading ? 'Submitting...' : 'Submit Request'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* View Request Dialog */}
+      <Dialog
+        open={viewDialog}
+        onClose={() => setViewDialog(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>Request Details</DialogTitle>
+        <DialogContent>
+          {selectedRequest && (
+            <Box>
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12}>
+                  <Typography variant="h6" gutterBottom>
+                    {selectedRequest.request_number}
+                  </Typography>
+                  <Chip
+                    label={selectedRequest.request_status}
+                    color={getStatusColor(selectedRequest.request_status)}
+                    sx={{ mr: 1 }}
+                  />
+                  <Chip
+                    label={selectedRequest.priority_level}
+                    color={getPriorityColor(selectedRequest.priority_level)}
+                  />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <Typography variant="body2" color="text.secondary">Patient</Typography>
+                  <Typography variant="body1">{selectedRequest.patient_name}</Typography>
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <Typography variant="body2" color="text.secondary">UHID</Typography>
+                  <Typography variant="body1">{selectedRequest.uhid}</Typography>
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <Typography variant="body2" color="text.secondary">Type</Typography>
+                  <Typography variant="body1">{selectedRequest.request_type}</Typography>
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <Typography variant="body2" color="text.secondary">For</Typography>
+                  <Typography variant="body1">{selectedRequest.request_for}</Typography>
+                </Grid>
+                {selectedRequest.department && (
+                  <Grid item xs={12} md={4}>
+                    <Typography variant="body2" color="text.secondary">Department</Typography>
+                    <Typography variant="body1">{selectedRequest.department}</Typography>
+                  </Grid>
+                )}
+                {selectedRequest.ward && (
+                  <Grid item xs={12} md={4}>
+                    <Typography variant="body2" color="text.secondary">Ward</Typography>
+                    <Typography variant="body1">{selectedRequest.ward}</Typography>
+                  </Grid>
+                )}
+                {selectedRequest.bed_number && (
+                  <Grid item xs={12} md={4}>
+                    <Typography variant="body2" color="text.secondary">Bed</Typography>
+                    <Typography variant="body1">{selectedRequest.bed_number}</Typography>
+                  </Grid>
+                )}
+              </Grid>
+
+              <Divider sx={{ my: 2 }} />
+
+              <Typography variant="h6" gutterBottom>Imaging Studies</Typography>
+              {selectedRequest.studies && selectedRequest.studies.length > 0 ? (
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell><strong>Study</strong></TableCell>
+                        <TableCell><strong>Modality</strong></TableCell>
+                        <TableCell><strong>Body Part</strong></TableCell>
+                        <TableCell><strong>Views</strong></TableCell>
+                        <TableCell><strong>Contrast</strong></TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {selectedRequest.studies.map((item, idx) => (
+                        <TableRow key={idx}>
+                          <TableCell>{item.study_name}</TableCell>
+                          <TableCell>{item.modality}</TableCell>
+                          <TableCell>{item.body_part}</TableCell>
+                          <TableCell>{item.views_required || '-'}</TableCell>
+                          <TableCell>{item.contrast_used ? 'Yes' : 'No'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              ) : (
+                <Alert severity="info">No studies found</Alert>
+              )}
+
+              {selectedRequest.clinical_diagnosis && (
+                <>
+                  <Divider sx={{ my: 2 }} />
+                  <Typography variant="body2" color="text.secondary">Clinical Diagnosis</Typography>
+                  <Typography variant="body1">{selectedRequest.clinical_diagnosis}</Typography>
+                </>
+              )}
+
+              {selectedRequest.clinical_indication && (
+                <>
+                  <Divider sx={{ my: 2 }} />
+                  <Typography variant="body2" color="text.secondary">Clinical Indication</Typography>
+                  <Typography variant="body1">{selectedRequest.clinical_indication}</Typography>
+                </>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setViewDialog(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+};
+
+export default RadiologyRequestsPage;

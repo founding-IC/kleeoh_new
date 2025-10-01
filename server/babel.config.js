@@ -1,0 +1,28 @@
+export default {
+  presets: [
+    [
+      '@babel/preset-env',
+      {
+        targets: {
+          node: 'current',
+        },
+        modules: 'auto',
+      },
+    ],
+  ],
+  env: {
+    test: {
+      presets: [
+        [
+          '@babel/preset-env',
+          {
+            targets: {
+              node: 'current',
+            },
+            modules: 'cjs', // Use CommonJS for Jest
+          },
+        ],
+      ],
+    },
+  },
+};

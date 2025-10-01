@@ -1,0 +1,20 @@
+{
+  "name": "kleeoh_new",
+  "version": "1.0.0",
+  "description": "Enterprise-grade, subscription-based, multi-tenant medical platform that unifies HMS, Dental Practice Management, and Pharmacy operations with AI-powered insights, OCR document processing, and mobile QR health records.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "pg": "^8.16.3",
+    "redis": "^5.8.2"
+  }
+}
